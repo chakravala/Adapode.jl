@@ -17,7 +17,12 @@ const CB = Values( # Fixed
         Values(0.5),
         Values(0,0.5),
         Values(0,0,1),
-        Values((1,2,2,1)./6)))
+        Values((1,2,2,1)./6)),
+    Values( # Jameson
+        Values(1/4),
+        Values(0,1/3),
+        Values(0,0,1/2),
+        Values(0,0,0,1/1)))
 
 constants(a,b,c) = Values(a...,b,b-c)
 
