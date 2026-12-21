@@ -159,15 +159,25 @@ integrator(::Flow) = ExplicitIntegrator{4}(2^-11,0)
 Base.exp(X::TensorField{B,<:Chain{V,1}} where {B,V}) = Flow(X,1.0)
 
 (Φ::Flow)(x0,i::AbstractIntegrator=MultistepIntegrator{4}(2^-11,0)) = odesolve(InitialCondition(Φ,x0),i)
-(Φ::Flow)(x0::LocalTensor,i::AbstractIntegrator=integrator(Φ)) = Flow(system(Φ),duration(Φ)+base(x0))(fiber(x0),i)
+function (Φ::Flow)(x0::LocalTensor,i::AbstractIntegrator=integrator(Φ))
+    x1 = Φ(fiber(x0),i)
+    LocalTensor(base(x1)+base(x0),fiber(x1))
+end
 
-function (Φ::Flow)(x0,n::Int,i::AbstractIntegrator=integrator(Φ))
-    out = Vector{typeof(x0)}(undef,n)
-    out[1] = localfiber(x0)
-    for i ∈ 2:n
-        out[i] = localfiber(Φ(out[i-1]))
+(Φ::Flow)(x0,n::Int,i::AbstractIntegrator=integrator(Φ)) = orbit(Φ,x0,n,i)
+Cartan.orbit(Φ::Flow,x0,n,i::AbstractIntegrator=integrator(Φ)) = orbit(Φ,init(x0),n,i)
+Cartan.orbit(Φ::Flow,x0,n::Int,i::AbstractIntegrator=integrator(Φ)) = orbit(Φ,init(x0),n,i)
+Cartan.orbit(Φ::Flow,x0::LocalTensor,n::Int,i::AbstractIntegrator=integrator(Φ)) = orbit(Φ,x0,LinRange(base(x0),base(x0)+n*duration(Φ),n+1),i)
+function Cartan.orbit(Φ::Flow,x0::LocalTensor{B,<:TensorField} where B,n::AbstractVector{<:AbstractFloat},i::AbstractIntegrator=integrator(Φ))
+    x = fiber(x0)
+    xs = Cartan.ElasticArray{fibertype(localfiber(x)),ndims(x)+1}(undef,size(x)...,length(n))
+    xk = x
+    assign!(xs,1,fiber(localfiber(xk)))
+    for k ∈ 2:length(n)
+        xk = localfiber(Φ(xk,i))
+        assign!(xs,k,fiber(xk))
     end
-    return out
+    return TensorField(base(x)⊕n,Cartan.SequenceArray(xs,(u,k) -> localfiber(Φ(extract(u,k-1),i))))
 end
 
 (Φ::Flow)(x0::LocalTensor{B,<:TensorField} where B,i::AbstractIntegrator=integrator(Φ)) = Φ(fiber(x0),i)
@@ -509,7 +519,7 @@ function odesolve(ic::InitialCondition,I::ExplicitIntegrator{o},bc=identity) whe
         x = initsteps(parameter(ic),t,duration(ic),Val(true),bc)
         skip = list(1,I.skip)
         for i ∈ 2:size(x)[end]
-            xi = extract(x,i-1)
+            xi = 1extract(x,i-1)
             for i ∈ skip
                 xi = bc(LocalTensor(point(xi)+stp,explicit(xi,LieGroup(ic),stp,B)))
             end
